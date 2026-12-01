@@ -38,9 +38,22 @@
         reveals.forEach(function (el) { el.classList.add('is-in'); });
     }
 
+    // Hero "See how it works": once the hero stacks, its phone sits below the copy, so slide down to it first
+    // instead of jumping past it.
+    var heroStage = document.querySelector('.hero-stage');
+    var heroHow = document.querySelector('.hero .cta-row a[href="#how"]');
+    if (heroStage && heroHow) {
+        heroHow.addEventListener('click', function (e) {
+            if (!window.matchMedia('(max-width: 900px)').matches) return;
+            e.preventDefault();
+            heroStage.scrollIntoView({ block: 'start' });
+        });
+    }
+
     // "Find anything": each query swaps the phone screen; cycles on its own until the visitor picks one.
     var queries = Array.prototype.slice.call(document.querySelectorAll('.query'));
     var screens = document.querySelectorAll('.search-phone [data-screen]');
+    var queryCaption = document.querySelector('.query-caption');
     var CYCLE_MS = 4500;
     var cycleTimer = null;
     var current = 0;
@@ -54,6 +67,7 @@
             q.setAttribute('aria-selected', String(on));
         });
         var target = queries[index].dataset.target;
+        if (queryCaption) queryCaption.textContent = queries[index].querySelector('em').textContent;
         screens.forEach(function (s) {
             var on = s.dataset.screen === target;
             s.classList.toggle('is-on', on);
@@ -106,16 +120,128 @@
         });
     });
 
-    var searchSection = document.getElementById('search');
-    if (searchSection && 'IntersectionObserver' in window) {
-        var started = false;
-        new IntersectionObserver(function (entries) {
-            if (entries[0].isIntersecting && !started) {
-                started = true;
-                screens.forEach(function (s) { if (s.tagName === 'VIDEO') s.preload = 'auto'; });
-                startCycle();
+    // Autoplay waits for the phone itself: on phones it sits below the list of searches.
+    var searchPhone = document.querySelector('.search-phone .phone');
+    if (searchPhone && 'IntersectionObserver' in window) {
+        new IntersectionObserver(function (entries, obs) {
+            if (!entries[0].isIntersecting) return;
+            obs.disconnect();
+            screens.forEach(function (s) { if (s.tagName === 'VIDEO') s.preload = 'auto'; });
+            startCycle();
+        }, { threshold: 0.4 }).observe(searchPhone);
+    }
+
+    // Events: one day's photos light up in the camera roll and fly into their event card; alternates between the
+    // events while the demo is on screen. Reduced motion just shows the first event.
+    var evDemo = document.querySelector('.ev-demo');
+    if (evDemo) {
+        var evThumbs = Array.prototype.slice.call(evDemo.querySelectorAll('.ev-grid li'));
+        var evCards = Array.prototype.slice.call(evDemo.querySelectorAll('.ev-card'));
+        var EV_MS = 5200;
+        var evIndex = 0;
+        var evTimer = null;
+        var evSteps = [];
+
+        var evShow = function (i) {
+            evIndex = i;
+            var card = evCards[i];
+            var group = card.dataset.g;
+            evSteps.forEach(clearTimeout);
+            evSteps = [];
+            evDemo.querySelectorAll('.ev-ghost').forEach(function (g) { g.remove(); });
+            evCards.forEach(function (c) { c.classList.remove('is-on'); });
+            evDemo.dataset.g = group;
+            evSteps.push(setTimeout(function () {
+                var host = evDemo.getBoundingClientRect();
+                var cover = card.querySelector('.ev-cover').getBoundingClientRect();
+                evThumbs.filter(function (t) { return t.dataset.g === group; }).forEach(function (t, k) {
+                    var r = t.getBoundingClientRect();
+                    var ghost = t.querySelector('img').cloneNode();
+                    ghost.className = 'ev-ghost';
+                    ghost.style.cssText = 'left:' + (r.left - host.left) + 'px;top:' + (r.top - host.top) + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+                    evDemo.appendChild(ghost);
+                    var dx = cover.left + cover.width * 0.35 - (r.left + r.width / 2);
+                    var dy = cover.top + cover.height / 2 - (r.top + r.height / 2);
+                    var fly = ghost.animate([
+                        { transform: 'none', opacity: 1 },
+                        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.8) rotate(' + (k % 2 ? 6 : -6) + 'deg)', opacity: 1, offset: 0.85 },
+                        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.7)', opacity: 0 }
+                    ], { duration: 850, delay: k * 110, easing: 'cubic-bezier(0.55, 0, 0.3, 1)', fill: 'both' });
+                    fly.onfinish = function () { ghost.remove(); };
+                });
+                evSteps.push(setTimeout(function () { card.classList.add('is-on'); }, 950));
+            }, 700));
+        };
+
+        if (reduceMotion || !('IntersectionObserver' in window) || !Element.prototype.animate) {
+            evDemo.dataset.g = evCards[0].dataset.g;
+        } else {
+            evCards[0].classList.remove('is-on');
+            new IntersectionObserver(function (entries) {
+                if (entries[0].isIntersecting) {
+                    if (evTimer) return;
+                    evShow(evIndex);
+                    evTimer = setInterval(function () { evShow((evIndex + 1) % evCards.length); }, EV_MS);
+                } else {
+                    clearInterval(evTimer);
+                    evTimer = null;
+                }
+            }, { threshold: 0.45 }).observe(evDemo);
+        }
+    }
+
+    // Events "Who was there": a picked face lights up the event's photos with that person. Cycles through the
+    // faces while on screen until the visitor picks one.
+    var evPeople = document.querySelector('.ev-people');
+    if (evPeople) {
+        var whoBtns = Array.prototype.slice.call(evPeople.querySelectorAll('.ev-who'));
+        var whoTiles = Array.prototype.slice.call(evPeople.querySelectorAll('.ev-pgrid li'));
+        var whoCount = evPeople.querySelector('.ev-who-count');
+        var whoIndex = 0;
+        var whoTimer = null;
+        var whoPicked = false;
+
+        var showWho = function (i) {
+            whoIndex = i;
+            var who = whoBtns[i].dataset.who;
+            var n = 0;
+            whoBtns.forEach(function (b, k) {
+                b.classList.toggle('is-on', k === i);
+                b.setAttribute('aria-pressed', String(k === i));
+            });
+            whoTiles.forEach(function (t) {
+                var match = who === 'all' || t.dataset.who.split(' ').indexOf(who) > -1;
+                if (match) n++;
+                t.classList.toggle('is-out', !match);
+                t.classList.toggle('is-match', match && who !== 'all');
+            });
+            var name = whoBtns[i].textContent.trim();
+            whoCount.textContent = who === 'all' ? n + ' photos' : who === 'me' ? n + ' photos with you' : n + ' photos with ' + name;
+            var list = whoBtns[i].parentNode;
+            if (list.scrollWidth > list.clientWidth) {
+                list.scrollTo({ left: whoBtns[i].offsetLeft - (list.clientWidth - whoBtns[i].offsetWidth) / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
             }
-        }, { threshold: 0.35 }).observe(searchSection);
+        };
+
+        whoBtns.forEach(function (b, i) {
+            b.addEventListener('click', function () {
+                whoPicked = true;
+                clearInterval(whoTimer);
+                whoTimer = null;
+                showWho(i);
+            });
+        });
+
+        if (!reduceMotion && 'IntersectionObserver' in window) {
+            new IntersectionObserver(function (entries) {
+                if (entries[0].isIntersecting && !whoPicked && !whoTimer) {
+                    whoTimer = setInterval(function () { showWho((whoIndex + 1) % whoBtns.length); }, 2600);
+                } else if (!entries[0].isIntersecting) {
+                    clearInterval(whoTimer);
+                    whoTimer = null;
+                }
+            }, { threshold: 0.5 }).observe(evPeople.querySelector('.ev-pgrid'));
+        }
     }
 
     // AI capabilities: one short scene per capability. Scenes autoplay while the demo is on screen;
@@ -187,6 +313,7 @@
             aiScenes[index].classList.add('is-on');
             if (aiAuto) aiTabs[index].classList.add('is-timed');
             aiCaptions.forEach(function (c, i) { c.classList.toggle('is-on', i === index); });
+            if (aiDots) aiDots.forEach(function (d, i) { d.classList.toggle('is-on', i === index); });
             if (aiScenes[index].contains(aiQuery)) typeQuery();
             if (aiScenes[index].querySelector('[data-count]')) countUp(aiScenes[index]);
             schedule();
@@ -198,6 +325,31 @@
                 showScene(i);
             });
         });
+
+        aiDemo.querySelectorAll('.ai-arrow').forEach(function (a) {
+            var step = a.classList.contains('ai-arrow-prev') ? -1 : 1;
+            a.addEventListener('click', function () {
+                aiAuto = false;
+                showScene((aiIndex + step + aiScenes.length) % aiScenes.length);
+            });
+        });
+
+        // phones: a dot per capability under the screen, the current one filled
+        var aiDots = aiTabs.map(function (t, i) {
+            var d = document.createElement('button');
+            d.type = 'button';
+            d.className = 'ai-dot' + (i === aiIndex ? ' is-on' : '');
+            d.setAttribute('aria-label', t.textContent.trim());
+            d.addEventListener('click', function () {
+                aiAuto = false;
+                showScene(i);
+            });
+            return d;
+        });
+        var aiDotRow = document.createElement('div');
+        aiDotRow.className = 'ai-dots';
+        aiDots.forEach(function (d) { aiDotRow.appendChild(d); });
+        aiDemo.appendChild(aiDotRow);
 
         if ('IntersectionObserver' in window) {
             // load the sprite sheets shortly before the demo scrolls in
@@ -220,7 +372,8 @@
 
     // Customize: the picked look moves to the front.
     var stage = document.querySelector('.theme-stage');
-    var lookButtons = document.querySelectorAll('.look-buttons button');
+    var lookMarks = document.querySelectorAll('.look-buttons span');
+    var swatches = document.querySelectorAll('.swatches i');
     var modeSpans = document.querySelectorAll('.mode-switch span');
     var LOOK_INFO = [
         { dark: true, accent: '#22C55E' },
@@ -239,9 +392,10 @@
             p.classList.toggle('pos-l', look === left);
             p.classList.toggle('pos-r', look === right);
         });
-        lookButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.look) === index)); });
+        lookMarks.forEach(function (m) { m.classList.toggle('is-on', Number(m.dataset.look) === index); });
         var info = LOOK_INFO[index];
         modeSpans.forEach(function (s) { s.classList.toggle('is-on', (s.dataset.mode === 'dark') === info.dark); });
+        swatches.forEach(function (sw) { sw.classList.toggle('is-on', sw.style.getPropertyValue('--c').trim().toUpperCase() === info.accent); });
         document.querySelector('.theme-controls').style.setProperty('--look-accent', info.accent);
     }
 
@@ -266,9 +420,6 @@
         showLook(index);
     }
 
-    lookButtons.forEach(function (b) {
-        b.addEventListener('click', function () { pickLook(Number(b.dataset.look)); });
-    });
     if (stage) {
         stage.querySelectorAll('.theme-phone').forEach(function (p) {
             p.addEventListener('click', function () { pickLook(Number(p.dataset.look)); });
