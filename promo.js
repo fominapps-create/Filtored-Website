@@ -1,23 +1,46 @@
-// Black November promo. Runs in <head> so promo styles apply before first paint.
-// Active from Nov 1 until Dec 1, 2026 (visitor's local time); after that the site
-// falls back to regular pricing automatically and the banner never renders.
-// Opt-in per page: data-banner shows the top banner, data-popup shows the offer
-// popup once per browser session (keep it off legal/contact pages).
+// Site promos. Runs in <head> so promo styles apply before first paint.
+// Dates are the visitor's local time; once a promo ends the site falls back on its own.
+// - Sale (Black November, Nov 1 - Dec 1, 2026): 40% off yearly plans. Marks the page
+//   .promo-active; the pricing page reads window.filtoredPromo and its countdown.
+// - Winter (Dec 1, 2026 - Jan 1, 2027): themes launched in Filtored 4.0 and Winter is
+//   free to claim in the app through Dec 31 (ThemePack.freeUntil in the app).
+//   data-banner: the page holds the .promo-banner markup; it shows while the html has
+//   .has-promo-banner, and its close button hides it for good on this browser.
+//   data-popup: the themes popup, once per browser, a moment after load (keep it off
+//   legal/contact/pricing pages). Never shown to someone who closed the banner.
+//   A new campaign needs new storage keys so old dismissals don't hide it.
+// - Winter season (Dec 1, 2026 - Jan 16, 2027): mild decor on every page with promo.js:
+//   .season-winter (snow cap on the nav button) and light snowfall in the home hero.
 (function () {
-    var start = new Date(2026, 10, 1);
-    var end = new Date(2026, 11, 1);
     var now = new Date();
-    var active = now >= start && now < end;
+    var end = new Date(2026, 11, 1);
+    var saleActive = now >= new Date(2026, 10, 1) && now < end;
+    var winterActive = now >= new Date(2026, 11, 1) && now < new Date(2027, 0, 1);
+    var seasonActive = now >= new Date(2026, 11, 1) && now < new Date(2027, 0, 16);
+    var BANNER_DISMISSED_KEY = 'filtored-banner-dismissed-winter-2026';
+    var POPUP_SEEN_KEY = 'filtored-popup-seen-winter-2026';
+    var PLAY_URL = 'https://play.google.com/store/apps/details?id=com.filtored.gallery';
     var root = document.documentElement;
 
-    window.filtoredPromo = { active: active, yearlyDiscount: 0.4, endsAt: end };
-    if (!active) return;
+    window.filtoredPromo = { active: saleActive, yearlyDiscount: 0.4, endsAt: end };
 
-    root.classList.add('promo-active');
+    function isStored(key) {
+        try { return localStorage.getItem(key) === '1'; } catch (error) { return false; }
+    }
+    function store(key) {
+        try { localStorage.setItem(key, '1'); } catch (error) { /* storage blocked: applies to this page only */ }
+    }
+
     var script = document.currentScript;
-    var wantsBanner = Boolean(script && script.hasAttribute('data-banner'));
+    function optedIn(attribute) { return Boolean(script && script.hasAttribute(attribute)); }
+    var bannerDismissed = isStored(BANNER_DISMISSED_KEY);
+    var wantsBanner = winterActive && optedIn('data-banner') && !bannerDismissed;
+    var wantsPopup = winterActive && optedIn('data-popup') && !bannerDismissed && !isStored(POPUP_SEEN_KEY);
+    if (!saleActive && !wantsBanner && !wantsPopup && !seasonActive) return;
+
+    if (saleActive) root.classList.add('promo-active');
     if (wantsBanner) root.classList.add('has-promo-banner');
-    var wantsPopup = Boolean(script && script.hasAttribute('data-popup'));
+    if (seasonActive) root.classList.add('season-winter');
     var scriptUrl = script ? script.src : window.location.href;
 
     var unitLabels = {
@@ -53,7 +76,6 @@
         timer = setInterval(tick, 1000);
     }
 
-    // The banner scrolls away while the fixed navbar slides up to take its place.
     function setUpBanner() {
         var banner = document.querySelector('.promo-banner');
         if (!banner) {
@@ -71,41 +93,67 @@
         }
         measure();
         window.addEventListener('scroll', update, { passive: true });
-        if (window.ResizeObserver) new ResizeObserver(measure).observe(banner);
+        var observer = window.ResizeObserver ? new ResizeObserver(measure) : null;
+        if (observer) observer.observe(banner);
         else window.addEventListener('resize', measure);
+
+        var close = banner.querySelector('.promo-close');
+        if (!close) return;
+        close.addEventListener('click', function () {
+            store(BANNER_DISMISSED_KEY);
+            if (observer) observer.disconnect();
+            else window.removeEventListener('resize', measure);
+            window.removeEventListener('scroll', update);
+            root.classList.remove('has-promo-banner');
+            root.style.removeProperty('--promo-h');
+            root.style.removeProperty('--promo-offset');
+            banner.remove();
+        });
     }
 
-    var popupText = {
-        en: { tag: 'Black November Special', deal: '40% OFF', plan: 'Premium yearly', text: 'Your gallery deserves an upgrade. Get Premium for 40% less and enjoy unlimited cleanup tools, unlimited unique profiles and the complete Filtored experience.', cta: 'Get the deal on Google Play', plans: 'See plans', close: 'Close' },
-        ru: { tag: 'Спецпредложение Чёрного ноября', deal: 'Скидка 40%', plan: 'на годовой Premium', text: 'Ваша галерея заслуживает большего. Получите Premium на 40% дешевле и пользуйтесь безлимитными инструментами очистки, неограниченным числом уникальных профилей и всеми возможностями Filtored.', cta: 'Получить скидку в Google Play', plans: 'Смотреть тарифы', close: 'Закрыть' },
-        he: { tag: 'מבצע מיוחד לנובמבר השחור', deal: '40% הנחה', plan: 'על Premium שנתי', text: 'הגלריה שלכם ראויה לשדרוג. קבלו Premium ב-40% פחות ותיהנו מכלי ניקוי ללא הגבלה, פרופילים ייחודיים ללא הגבלה וחוויית Filtored המלאה.', cta: 'למימוש ההנחה ב-Google Play', plans: 'לצפייה בתוכניות', close: 'סגירה' }
-    };
-    var POPUP_SEEN_KEY = 'filtored-promo-popup-seen';
+    var CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
 
-    function popupAlreadySeen() {
-        try { return sessionStorage.getItem(POPUP_SEEN_KEY) === '1'; } catch (error) { return false; }
+    // Deterministic flakes, so every load looks the same; `slow` stretches the fall.
+    function snowflakes(count, slow) {
+        var html = '';
+        for (var i = 0; i < count; i++) {
+            var size = 3 + (i * 7) % 5;
+            html += '<i style="left:' + ((i * 37 + 11) % 100) + '%;width:' + size + 'px;height:' + size + 'px;' +
+                'animation-duration:' + (7 + (i * 5) % 6) * slow + 's;animation-delay:-' + ((i * 13) % 9) * slow + 's"></i>';
+        }
+        return html;
+    }
+
+    function addHeroSnow() {
+        var hero = document.querySelector('.hero');
+        if (!hero || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var layer = document.createElement('div');
+        layer.className = 'season-snow';
+        layer.setAttribute('aria-hidden', 'true');
+        layer.innerHTML = snowflakes(18, 2);
+        hero.insertBefore(layer, hero.firstChild);
     }
 
     function showPopup() {
-        if (popupAlreadySeen()) return;
-        try { sessionStorage.setItem(POPUP_SEEN_KEY, '1'); } catch (error) { /* storage blocked: show anyway */ }
+        // The banner can be closed during the delay before the popup.
+        if (isStored(BANNER_DISMISSED_KEY) || isStored(POPUP_SEEN_KEY)) return;
+        store(POPUP_SEEN_KEY);
 
-        var t = popupText[root.lang] || popupText.en;
-        var pricingHref = new URL('pricing/?period=yearly', scriptUrl).href;
+        var whatsNewHref = new URL('patch-notes/', scriptUrl).href;
+        var onWhatsNew = new URL(whatsNewHref).pathname === window.location.pathname;
         var previousFocus = document.activeElement;
         var popup = document.createElement('div');
         popup.className = 'promo-popup';
         popup.innerHTML =
             '<div class="promo-popup-card" role="dialog" aria-modal="true" aria-labelledby="promoPopupTitle" aria-describedby="promoPopupText">' +
-                '<button class="promo-popup-close" type="button" aria-label="' + t.close + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>' +
-                '<p class="promo-popup-kicker">' + t.tag + '</p>' +
-                '<h2 class="promo-popup-title" id="promoPopupTitle">' +
-                    '<span class="promo-popup-deal promo-sparkles"><span class="promo-gold-text">' + t.deal + '</span></span>' +
-                    '<span class="promo-popup-plan">' + t.plan + '</span>' +
-                '</h2>' +
-                '<p class="promo-popup-text" id="promoPopupText">' + t.text + '</p>' +
-                '<a class="promo-popup-cta" href="https://play.google.com/store/apps/details?id=com.filtored.gallery" target="_blank" rel="noopener noreferrer">' + t.cta + '</a>' +
-                '<a class="promo-popup-plans" href="' + pricingHref + '">' + t.plans + '</a>' +
+                '<span class="promo-snow" aria-hidden="true">' + snowflakes(14, 1) + '</span>' +
+                '<button class="promo-popup-close" type="button" aria-label="Close">' + CLOSE_ICON + '</button>' +
+                '<p class="promo-popup-kicker">New in Filtored 4.0</p>' +
+                '<h2 class="promo-popup-title" id="promoPopupTitle">Themes are here</h2>' +
+                '<p class="promo-popup-text" id="promoPopupText">Living backgrounds and matching frames for the people in your life. ' +
+                    '<strong>Winter is free until December 31</strong> and yours to keep. Claim it in the Theme Shop, in the Gallery menu (&#8942;).</p>' +
+                '<a class="promo-popup-cta" href="' + PLAY_URL + '" target="_blank" rel="noopener noreferrer">Get Filtored on Google Play</a>' +
+                (onWhatsNew ? '' : '<a class="promo-popup-link" href="' + whatsNewHref + '">See what\'s new in 4.0</a>') +
             '</div>';
         document.body.appendChild(popup);
         root.classList.add('promo-popup-open');
@@ -119,7 +167,7 @@
             root.classList.remove('promo-popup-open');
             popup.classList.add('is-closing');
             setTimeout(function () { popup.remove(); }, 200);
-            if (previousFocus && previousFocus.focus) previousFocus.focus();
+            if (previousFocus && previousFocus.focus) previousFocus.focus({ preventScroll: true });
         }
 
         function onKeydown(event) {
@@ -144,8 +192,9 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        startCountdowns();
+        if (saleActive) startCountdowns();
         if (wantsBanner) setUpBanner();
-        if (wantsPopup && !popupAlreadySeen()) setTimeout(showPopup, 1200);
+        if (seasonActive) addHeroSnow();
+        if (wantsPopup) setTimeout(showPopup, 1200);
     });
 })();

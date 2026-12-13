@@ -154,22 +154,96 @@ section { position: relative; padding: clamp(4rem, 7.5vw, 6.5rem) 0; overflow: h
 .phone-sm { width: min(250px, 42vw); }
 .fade-bottom { -webkit-mask-image: linear-gradient(#000 72%, transparent 98%); mask-image: linear-gradient(#000 72%, transparent 98%); }
 
-/* ---------- promo banner (shown only while promo.js marks the promo active) ---------- */
+/* ---------- promo banner (shown only while promo.js adds .has-promo-banner) ---------- */
 .promo-banner {
-    display: none;
-    align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.4rem 1rem;
-    padding: 0.6rem 1rem;
+    display: none; position: relative;
+    padding: 0.6rem 2.9rem;
     background: linear-gradient(90deg, #1b0f08, #3a1a08 50%, #1b0f08);
     border-bottom: 1px solid rgba(249, 124, 56, 0.35);
-    font-size: 0.9rem; text-decoration: none;
+    font-size: 0.9rem;
 }
-.promo-active .promo-banner { display: flex; }
+.has-promo-banner .promo-banner { display: block; }
+.promo-link { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.4rem 1rem; text-decoration: none; }
+.promo-close {
+    position: absolute; top: 50%; inset-inline-end: 0.55rem; transform: translateY(-50%);
+    width: 30px; height: 30px; display: grid; place-items: center; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+.promo-close:hover, .promo-close:focus-visible { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+.promo-close svg, .promo-popup-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .promo-tag { padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--accent); color: var(--black); font-weight: 800; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .promo-text strong { color: var(--accent); }
 .promo-timer { color: var(--muted); font-variant-numeric: tabular-nums; }
 .promo-countdown .cd-part { margin-left: 0.3rem; }
 .promo-countdown b { color: var(--text); }
 .promo-cta { font-weight: 800; color: var(--accent); }
+.promo-banner.promo-winter { background: linear-gradient(90deg, #07111d, #123153 50%, #07111d); border-bottom-color: rgba(159, 212, 255, 0.35); }
+.promo-winter .promo-tag { background: #bfe3ff; }
+.promo-winter .promo-text strong, .promo-winter .promo-cta { color: #9fd4ff; }
+@media (max-width: 560px) {
+    /* one centered paragraph on phones; the whole text is the link, so the CTA can go */
+    .has-promo-banner .promo-banner { padding: 0.5rem 2.6rem; font-size: 0.82rem; line-height: 1.45; }
+    .promo-link { display: block; text-align: center; }
+    .promo-banner .promo-tag { display: inline-block; margin-inline-end: 0.4rem; font-size: 0.68rem; }
+    .promo-banner .promo-cta { display: none; }
+    .promo-close { inset-inline-end: 0.3rem; }
+}
+
+/* ---------- promo popup (built by promo.js) ---------- */
+.promo-popup-open { overflow: hidden; }
+.promo-popup {
+    position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 20px;
+    background: rgba(3, 6, 12, 0.66); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    animation: promo-fade 0.25s ease-out;
+}
+.promo-popup.is-closing { animation: promo-fade 0.2s ease-in reverse forwards; }
+.promo-popup-card {
+    position: relative; overflow: hidden; width: min(420px, 100%);
+    padding: 2.3rem 1.8rem 1.6rem; border-radius: 26px; text-align: center;
+    background: radial-gradient(120% 90% at 50% 0%, #1d4a75 0%, #0d2440 48%, #070f1c 100%);
+    border: 1px solid rgba(159, 212, 255, 0.3);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px rgba(120, 190, 255, 0.15);
+    animation: promo-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.promo-popup-card > :not(.promo-snow):not(.promo-popup-close) { position: relative; }
+.promo-snow { position: absolute; inset: 0; pointer-events: none; }
+.promo-snow i { position: absolute; top: -10px; border-radius: 50%; background: rgba(235, 246, 255, 0.5); animation: promo-snowfall linear infinite; }
+.promo-popup-close {
+    position: absolute; top: 12px; inset-inline-end: 12px; z-index: 1;
+    width: 34px; height: 34px; display: grid; place-items: center; padding: 0;
+    border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: var(--text); cursor: pointer;
+}
+.promo-popup-close:hover, .promo-popup-close:focus-visible { background: rgba(255, 255, 255, 0.18); }
+.promo-popup-kicker { display: inline-block; margin: 0 0 0.9rem; padding: 0.2rem 0.75rem; border-radius: 999px; background: #bfe3ff; color: var(--black); font-weight: 800; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.promo-popup-title { margin: 0 0 0.7rem; font-family: var(--display); font-size: clamp(1.9rem, 7vw, 2.4rem); line-height: 1.1; letter-spacing: -0.03em; }
+.promo-popup-text { margin: 0 0 1.4rem; color: var(--muted); line-height: 1.55; }
+.promo-popup-text strong { color: #9fd4ff; }
+.promo-popup-cta { display: block; padding: 0.85rem 1rem; border-radius: 999px; background: #bfe3ff; color: var(--black); font-weight: 800; text-decoration: none; transition: background 0.15s, transform 0.15s; }
+.promo-popup-cta:hover { background: #e2f2ff; transform: translateY(-1px); }
+.promo-popup-link { display: inline-block; margin-top: 0.9rem; color: #9fd4ff; font-weight: 700; font-size: 0.92rem; }
+.promo-winter :focus-visible, .promo-popup :focus-visible { outline-color: #9fd4ff; }
+@keyframes promo-fade { from { opacity: 0; } }
+@keyframes promo-pop { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
+@keyframes promo-snowfall { to { transform: translate(24px, 620px); } }
+@media (prefers-reduced-motion: reduce) {
+    .promo-popup, .promo-popup.is-closing, .promo-popup-card { animation: none; }
+    .promo-snow { display: none; }
+}
+
+/* ---------- winter season decor (promo.js adds .season-winter until mid-January) ---------- */
+.season-snow { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.season-snow i { position: absolute; top: -12px; border-radius: 50%; background: rgba(235, 246, 255, 0.4); animation: season-snowfall linear infinite; will-change: transform; }
+.season-snow i:nth-child(3n) { background: rgba(235, 246, 255, 0.25); }
+@keyframes season-snowfall { to { transform: translate(40px, 1400px); } }
+@media (max-width: 700px) { .season-snow i:nth-child(n+11) { display: none; } }
+/* snow settled on the nav button, like the app's snowy nav bar */
+.season-winter .nav-menu .btn-solid { position: relative; }
+.season-winter .nav-menu .btn-solid::before {
+    content: ""; position: absolute; left: 17px; right: 15px; top: -5px; height: 12px; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 14' preserveAspectRatio='none'%3E%3Cpath fill='%23f2f8ff' d='M2 8C2 4 6 3 10 3.5C14 1 20 1.5 24 3C30 .5 38 1 44 2.5C50 0 58 .5 64 2.5C70 1 78 1 84 3C90 2 96 3.5 98 7C99 9 97 10 94 9.5H84C83 12.5 79 12.5 78 9.5H52C51 13.5 46 13.5 45 9.5H22C21 12 18 12 17 9.5H6C3 10 1.5 9.5 2 8Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
 
 /* ---------- cookie consent ---------- */
 .cookie-banner {
